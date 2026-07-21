@@ -19,6 +19,8 @@ let activeRel = null
 let selectedDir = ''
 let renamingDir = null
 let expanded = new Set()
+let favorites = new Set() /* 즐겨찾기한 글의 경로 */
+let favView = false       /* 즐겨찾기만 모아보는 중인지 */
 let pendingSave = null
 let saveTimer = null
 
@@ -69,6 +71,10 @@ const applyRelRemap = (oldRel, newRel, newName) => {
   }))
   expanded = new Set([...expanded].map((e) => remapRel(e, oldRel, newRel)))
   persistExpanded()
+  if ([...favorites].some((f) => f === oldRel || f.startsWith(oldRel + '/'))) {
+    favorites = new Set([...favorites].map((f) => remapRel(f, oldRel, newRel)))
+    persistFavorites()
+  }
   selectedDir = remapRel(selectedDir, oldRel, newRel)
   if (activeRel) activeRel = remapRel(activeRel, oldRel, newRel)
   if (pendingSave) pendingSave = { ...pendingSave, rel: remapRel(pendingSave.rel, oldRel, newRel) }
@@ -88,14 +94,85 @@ const expandTo = (dirRel) => {
   persistExpanded()
 }
 
+// ── 즐겨찾기 ──
+const persistFavorites = () => {
+  window.si.saveFavorites([...favorites]).catch(report)
+}
+
+const toggleFavorite = (rel) => {
+  if (!rel) return
+  if (favorites.has(rel)) favorites.delete(rel)
+  else favorites.add(rel)
+  persistFavorites()
+  renderTree()
+}
+
+/* 글 하나의 경로가 바뀌었을 때(제목 변경·이동) 즐겨찾기 경로도 따라간다 */
+const remapFavorite = (oldRel, newRel) => {
+  if (oldRel === newRel || !favorites.has(oldRel)) return
+  favorites.delete(oldRel)
+  favorites.add(newRel)
+  persistFavorites()
+}
+
+/* 별 아이콘 — 채워진 별(즐겨찾기됨) / 빈 별 */
+const starSvg = (filled) =>
+  `<svg width="15" height="15" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.98l-5.2 2.73.99-5.79-4.21-4.1 5.82-.85L12 3.2z"/></svg>`
+
+// ── 편집기 위쪽 별 단추 상태 ──
+const favBtn = $('favBtn')
+const updateFavBtn = () => {
+  const on = Boolean(activeRel && favorites.has(activeRel))
+  favBtn.classList.toggle('on', on)
+  favBtn.title = on ? '즐겨찾기 해제' : '즐겨찾기에 추가'
+}
+
 // ── 폴더 트리 그리기 ──
+const favToggleRow = () => {
+  const row = document.createElement('div')
+  row.className = 'fav-view' + (favView ? ' active' : '')
+  row.tabIndex = 0
+  row.innerHTML =
+    `<span class="fav-view-star">${starSvg(true)}</span><span class="fav-view-label">즐겨찾기</span><span class="count"></span>`
+  if (favorites.size) row.querySelector('.count').textContent = String(favorites.size)
+  const activate = () => { favView = !favView; renderTree() }
+  row.addEventListener('click', activate)
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate() }
+  })
+  return row
+}
+
+const renderFavorites = () => {
+  const faved = poems.filter((p) => favorites.has(p.rel))
+  if (!faved.length) {
+    const note = document.createElement('div')
+    note.className = 'empty-list'
+    note.innerHTML = '아직 즐겨찾기한 글이 없어요.<br>글 위의 별을 눌러 담아보세요.'
+    listEl.appendChild(note)
+    return
+  }
+  faved.forEach((poem) => listEl.appendChild(poemRow(poem, 0)))
+}
+
 const renderTree = () => {
   listEl.innerHTML = ''
+  listEl.appendChild(favToggleRow())
+  if (favView) {
+    renderFavorites()
+    updateFavBtn()
+    return
+  }
   if (!dirs.length && !poems.length) {
-    listEl.innerHTML = '<div class="empty-list">아직 쓴 글이 없어요.<br>＋ 를 눌러 시작하세요.</div>'
+    const note = document.createElement('div')
+    note.className = 'empty-list'
+    note.innerHTML = '아직 쓴 글이 없어요.<br>＋ 를 눌러 시작하세요.'
+    listEl.appendChild(note)
+    updateFavBtn()
     return
   }
   renderLevel('', 0, listEl)
+  updateFavBtn()
 }
 
 const renderLevel = (parent, depth, container) => {
@@ -164,6 +241,7 @@ const movePoemTo = async (rel, targetDir) => {
     p.rel === rel ? { ...p, rel: moved.rel, name: moved.name, dir: moved.dir } : p
   )
   if (activeRel === rel) activeRel = moved.rel
+  remapFavorite(rel, moved.rel)
   expandTo(targetDir)
   renderTree()
 }
@@ -244,14 +322,32 @@ const folderRow = (dir, depth) => {
 
 const poemRow = (poem, depth) => {
   const item = document.createElement('div')
-  item.className = 'item' + (poem.rel === activeRel ? ' active' : '')
+  const faved = favorites.has(poem.rel)
+  item.className = 'item poem' + (poem.rel === activeRel ? ' active' : '') + (faved ? ' faved' : '')
   item.style.paddingLeft = 24 + depth * 16 + 'px'
   makeKeyboardRow(item)
   makeDraggable(item, 'poem', poem.rel)
   makeDropTarget(item, poem.dir) /* 시 위에 놓으면 그 시가 있는 폴더로 */
-  item.innerHTML = '<div class="t"></div><div class="p"></div>'
-  item.querySelector('.t').textContent = displayTitle(poem)
-  item.querySelector('.p').textContent = firstLine(poem.body)
+
+  const prow = document.createElement('div')
+  prow.className = 'prow'
+  prow.innerHTML = '<div class="t"></div><div class="p"></div>'
+  prow.querySelector('.t').textContent = displayTitle(poem)
+  prow.querySelector('.p').textContent = firstLine(poem.body)
+  item.appendChild(prow)
+
+  const star = document.createElement('button')
+  star.className = 'fav-star'
+  star.tabIndex = -1
+  star.title = faved ? '즐겨찾기 해제' : '즐겨찾기에 추가'
+  star.setAttribute('aria-label', star.title)
+  star.innerHTML = starSvg(faved)
+  star.addEventListener('click', (e) => {
+    e.stopPropagation() /* 별을 눌러도 글이 열리지 않게 */
+    toggleFavorite(poem.rel)
+  })
+  item.appendChild(star)
+
   item.addEventListener('click', () => selectPoem(poem.rel))
   item.addEventListener('contextmenu', (e) => {
     e.preventDefault()
@@ -299,6 +395,7 @@ const showEditor = () => {
   $('bar').classList.toggle('hidden', !hasPoem)
   statusEl.classList.toggle('hidden', !hasPoem)
   $('blank').classList.toggle('hidden', hasPoem)
+  updateFavBtn()
   if (!poem) return
   titleEl.textContent = poem.title
   const { author, body } = splitAuthor(poem.body)
@@ -323,6 +420,7 @@ const doCommitSave = async () => {
     if (saved.rel !== rel) {
       poems = poems.map((p) => (p.rel === rel ? { ...p, rel: saved.rel, name: saved.name } : p))
       if (activeRel === rel) activeRel = saved.rel
+      remapFavorite(rel, saved.rel)
       /* 저장하는 사이에 새로 쌓인 변경도 바뀐 파일 이름을 따라가게 한다 */
       if (pendingSave && pendingSave.rel === rel) {
         pendingSave = { ...pendingSave, rel: saved.rel }
@@ -369,6 +467,7 @@ const selectPoem = async (rel) => {
 // ── 새 시 / 새 폴더 ──
 const newPoem = async (dir = selectedDir) => {
   await commitSave()
+  favView = false
   try {
     const created = await window.si.createPoem(dir)
     poems = [{ rel: created.rel, name: created.name, dir: created.dir, title: '', body: '' }, ...poems]
@@ -384,6 +483,7 @@ const newPoem = async (dir = selectedDir) => {
 }
 
 const newFolder = async (parent = selectedDir) => {
+  favView = false
   try {
     const created = await window.si.createFolder(parent)
     dirs = [...dirs, created].sort((a, b) => a.rel.localeCompare(b.rel, 'ko'))
@@ -420,6 +520,7 @@ const deletePoemByRel = async (rel) => {
   try {
     await window.si.deletePoem(rel)
     poems = poems.filter((p) => p.rel !== rel)
+    if (favorites.delete(rel)) persistFavorites()
     if (activeRel === rel) activeRel = poems.length ? poems[0].rel : null
     renderTree()
     showEditor()
@@ -440,6 +541,9 @@ const removeFolder = async (rel) => {
     await window.si.deleteFolder(rel)
     dirs = dirs.filter((d) => d.rel !== rel && !d.rel.startsWith(rel + '/'))
     poems = poems.filter((p) => p.rel !== rel + '/' + p.name && !p.rel.startsWith(rel + '/'))
+    const favBefore = favorites.size
+    favorites = new Set([...favorites].filter((f) => f !== rel && !f.startsWith(rel + '/')))
+    if (favorites.size !== favBefore) persistFavorites()
     if (activeRel && activeRel.startsWith(rel + '/')) {
       activeRel = poems.length ? poems[0].rel : null
     }
@@ -454,11 +558,12 @@ const removeFolder = async (rel) => {
 // ── 오른쪽 클릭 메뉴 ──
 const onContext = async (type, rel) => {
   try {
-    const action = await window.si.contextMenu({ type })
+    const action = await window.si.contextMenu({ type, faved: type === 'poem' && favorites.has(rel) })
     if (!action) return
     if (action === 'new-poem') newPoem(type === 'folder' ? rel : '')
     else if (action === 'new-folder') newFolder(type === 'folder' ? rel : '')
     else if (action === 'rename') { renamingDir = rel; renderTree() }
+    else if (action === 'favorite') toggleFavorite(rel)
     else if (action === 'delete') (type === 'folder' ? removeFolder : deletePoemByRel)(rel)
   } catch (error) {
     report(error)
@@ -493,6 +598,8 @@ const applyLoaded = (result) => {
   showFolderName(result.folder)
   dirs = result.dirs
   poems = result.poems.map((p) => ({ ...p, title: p.name }))
+  favorites = new Set(result.favorites || [])
+  favView = false /* 폴더를 새로 열면 즐겨찾기 모아보기는 접는다 */
   activeRel = poems.length ? poems[0].rel : null
   selectedDir = activeRel ? parentOf(activeRel) : ''
   const saved = localStorage.getItem(EXPANDED_KEY)
@@ -656,11 +763,15 @@ $('newFolder').addEventListener('click', () => newFolder())
 $('more').addEventListener('click', async () => {
   if (!activeRel) return
   try {
-    const action = await window.si.contextMenu({ type: 'editor' })
-    if (action === 'delete') deletePoemByRel(activeRel)
+    const action = await window.si.contextMenu({ type: 'editor', faved: favorites.has(activeRel) })
+    if (action === 'favorite') toggleFavorite(activeRel)
+    else if (action === 'delete') deletePoemByRel(activeRel)
   } catch (error) {
     report(error)
   }
+})
+$('favBtn').addEventListener('click', () => {
+  if (activeRel) toggleFavorite(activeRel)
 })
 $('folder').addEventListener('click', onFolderMenu)
 listEl.addEventListener('contextmenu', (e) => {

@@ -90,6 +90,7 @@ handle('poems:create', (dir) => store.createPoem(dir))
 handle('poems:save', (rel, title, body) => store.savePoem(rel, title, body))
 handle('poems:delete', (rel) => store.deletePoem(rel))
 handle('poems:move', (rel, targetDir) => store.movePoem(rel, targetDir))
+handle('favorites:save', (rels) => store.saveFavorites(rels))
 handle('folders:move', (rel, targetDir) => store.moveFolder(rel, targetDir))
 handle('folders:create', (parent) => store.createFolder(parent))
 handle('folders:rename', (rel, newName) => store.renameFolder(rel, newName))
@@ -107,9 +108,13 @@ handle('menu:context', (target) => new Promise((resolve) => {
       { label: '폴더 삭제', click: pick('delete') }
     ],
     poem: [
+      { label: target.faved ? '즐겨찾기 해제' : '즐겨찾기에 추가', click: pick('favorite') },
+      { type: 'separator' },
       { label: '삭제', click: pick('delete') }
     ],
     editor: [
+      { label: target.faved ? '즐겨찾기 해제' : '즐겨찾기에 추가', click: pick('favorite') },
+      { type: 'separator' },
       { label: '삭제', click: pick('delete') }
     ],
     root: [

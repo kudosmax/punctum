@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('si', {
   savePoem: (rel, title, body) => invoke('poems:save', rel, title, body),
   deletePoem: (rel) => invoke('poems:delete', rel),
   movePoem: (rel, targetDir) => invoke('poems:move', rel, targetDir),
+  saveFavorites: (rels) => invoke('favorites:save', rels),
   moveFolder: (rel, targetDir) => invoke('folders:move', rel, targetDir),
   createFolder: (parent) => invoke('folders:create', parent),
   renameFolder: (rel, newName) => invoke('folders:rename', rel, newName),
