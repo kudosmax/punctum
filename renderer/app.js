@@ -20,7 +20,7 @@ let selectedDir = ''
 let renamingDir = null
 let expanded = new Set()
 let favorites = new Set() /* 즐겨찾기한 글의 경로 */
-let favView = false       /* 즐겨찾기만 모아보는 중인지 */
+let favOpen = localStorage.getItem('punctum.favOpen') !== 'closed' /* 즐겨찾기 폴더 펼침 여부 (기본 펼침) */
 let pendingSave = null
 let saveTimer = null
 
@@ -128,41 +128,69 @@ const updateFavBtn = () => {
 }
 
 // ── 폴더 트리 그리기 ──
-const favToggleRow = () => {
+/* 즐겨찾기: 목록 맨 위에 붙는 폴더처럼 접었다 편다.
+   펼치면 그 아래에 즐겨찾기한 글이 들어가고, 나머지 폴더 트리는 그대로 아래에 남는다. */
+const favSection = () => {
+  const frag = document.createDocumentFragment()
   const row = document.createElement('div')
-  row.className = 'fav-view' + (favView ? ' active' : '')
+  row.className = 'item folder fav-view'
   row.tabIndex = 0
-  row.innerHTML =
-    `<span class="fav-view-star">${starSvg(true)}</span><span class="fav-view-label">즐겨찾기</span><span class="count"></span>`
-  if (favorites.size) row.querySelector('.count').textContent = String(favorites.size)
-  const activate = () => { favView = !favView; renderTree() }
-  row.addEventListener('click', activate)
-  row.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate() }
-  })
-  return row
-}
 
-const renderFavorites = () => {
+  const arrow = document.createElement('span')
+  arrow.className = 'arrow' + (favOpen ? ' open' : '')
+  arrow.innerHTML =
+    '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>'
+  row.appendChild(arrow)
+
+  const star = document.createElement('span')
+  star.className = 'fav-view-star'
+  star.innerHTML = starSvg(true)
+  row.appendChild(star)
+
+  const label = document.createElement('span')
+  label.className = 'fav-view-label'
+  label.textContent = '즐겨찾기'
+  row.appendChild(label)
+
+  const count = document.createElement('span')
+  count.className = 'count'
+  if (favorites.size) count.textContent = String(favorites.size)
+  row.appendChild(count)
+
+  const kids = document.createElement('div')
+  kids.className = 'children' + (favOpen ? ' open' : '')
+  const inner = document.createElement('div')
+  inner.className = 'children-inner'
   const faved = poems.filter((p) => favorites.has(p.rel))
-  if (!faved.length) {
+  if (faved.length) {
+    faved.forEach((poem) => inner.appendChild(poemRow(poem, 1)))
+  } else {
     const note = document.createElement('div')
-    note.className = 'empty-list'
-    note.innerHTML = '아직 즐겨찾기한 글이 없어요.<br>글 위의 별을 눌러 담아보세요.'
-    listEl.appendChild(note)
-    return
+    note.className = 'fav-empty'
+    note.textContent = '글 위의 별을 눌러 즐겨찾기에 담아보세요.'
+    inner.appendChild(note)
   }
-  faved.forEach((poem) => listEl.appendChild(poemRow(poem, 0)))
+  kids.appendChild(inner)
+
+  const toggle = () => {
+    favOpen = !favOpen
+    localStorage.setItem('punctum.favOpen', favOpen ? 'open' : 'closed')
+    arrow.classList.toggle('open', favOpen)
+    kids.classList.toggle('open', favOpen)
+  }
+  row.addEventListener('click', toggle)
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() }
+  })
+
+  frag.appendChild(row)
+  frag.appendChild(kids)
+  return frag
 }
 
 const renderTree = () => {
   listEl.innerHTML = ''
-  listEl.appendChild(favToggleRow())
-  if (favView) {
-    renderFavorites()
-    updateFavBtn()
-    return
-  }
+  listEl.appendChild(favSection())
   if (!dirs.length && !poems.length) {
     const note = document.createElement('div')
     note.className = 'empty-list'
@@ -467,7 +495,6 @@ const selectPoem = async (rel) => {
 // ── 새 시 / 새 폴더 ──
 const newPoem = async (dir = selectedDir) => {
   await commitSave()
-  favView = false
   try {
     const created = await window.si.createPoem(dir)
     poems = [{ rel: created.rel, name: created.name, dir: created.dir, title: '', body: '' }, ...poems]
@@ -483,7 +510,6 @@ const newPoem = async (dir = selectedDir) => {
 }
 
 const newFolder = async (parent = selectedDir) => {
-  favView = false
   try {
     const created = await window.si.createFolder(parent)
     dirs = [...dirs, created].sort((a, b) => a.rel.localeCompare(b.rel, 'ko'))
@@ -599,7 +625,6 @@ const applyLoaded = (result) => {
   dirs = result.dirs
   poems = result.poems.map((p) => ({ ...p, title: p.name }))
   favorites = new Set(result.favorites || [])
-  favView = false /* 폴더를 새로 열면 즐겨찾기 모아보기는 접는다 */
   activeRel = poems.length ? poems[0].rel : null
   selectedDir = activeRel ? parentOf(activeRel) : ''
   const saved = localStorage.getItem(EXPANDED_KEY)

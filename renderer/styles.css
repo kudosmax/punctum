@@ -189,28 +189,36 @@ body.no-sidebar .bar { padding-left: 84px; } /* 맥 신호등 버튼 자리 */
 .fav-star:hover { color: var(--accent); background: var(--sel); }
 .item.poem.faved .fav-star { opacity: 1; color: var(--accent); }
 
-/* 즐겨찾기 모아보기 토글 (목록 맨 위) */
-.fav-view {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 12px;
-  margin-bottom: 4px;
-  border-radius: 10px;
-  cursor: pointer;
+/* 즐겨찾기 폴더 (목록 맨 위, 접었다 편다) */
+.fav-view .fav-view-star {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
   color: var(--accent);
-  transition: background-color 150ms var(--ease);
 }
-.fav-view:hover { background: var(--hover); }
-.fav-view.active { background: var(--sel); }
-.fav-view-star { display: grid; place-items: center; width: 15px; height: 15px; flex-shrink: 0; }
-.fav-view-label { font-size: 13px; font-weight: 700; }
+.fav-view .fav-view-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fav-view .count {
   margin-left: auto;
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  padding-left: 6px;
+}
+.fav-empty {
+  padding: 8px 12px 8px 40px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 /* 편집기 위쪽 별 단추 */
