@@ -1,0 +1,8 @@
+# 내려받은 라이브러리 (npm install로 다시 생김)
+node_modules/
+
+# 빌드 결과물 (electron-packager로 다시 생김)
+dist/
+
+# 맥 시스템 파일
+.DS_Store

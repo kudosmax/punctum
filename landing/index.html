@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Punctum — 쓰는 일만 남긴 에디터</title>
+  <meta name="description" content="시를 쓰고, 문장을 필사하고, 생각을 적습니다. 글은 평범한 텍스트 파일로 당신의 폴더에 남습니다." />
+  <link rel="icon" href="icon.png" />
+  <style>
+    @font-face {
+      font-family: 'Pyeojin Gothic';
+      src: url('fonts/PyeojinGothic-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Pyeojin Gothic';
+      src: url('fonts/PyeojinGothic-Bold.woff2') format('woff2');
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    :root {
+      --paper: #faf8f3;
+      --ink: #2b2723;
+      --muted: #9a9184;
+      --line: #e8e2d6;
+      --accent: #7a6f5d;
+      --sel: #efe7d4;
+    }
+
+    * { box-sizing: border-box; margin: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Pyeojin Gothic', -apple-system, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.7;
+    }
+
+    .col {
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── 상단 ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px;
+    }
+    .wordmark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: .02em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .wordmark img { width: 28px; height: 28px; border-radius: 7px; }
+    header nav a {
+      font-size: 14px;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    header nav a:hover { color: var(--ink); }
+
+    /* ── 히어로 ── */
+    .hero {
+      padding: 96px 0 72px;
+      text-align: center;
+    }
+    .typed-line {
+      min-height: 1.9em;
+      font-size: clamp(19px, 3vw, 24px);
+      color: var(--accent);
+      letter-spacing: .01em;
+    }
+    .caret {
+      display: inline-block;
+      width: 1px;
+      height: 1.15em;
+      background: var(--accent);
+      vertical-align: -0.18em;
+      margin-left: 2px;
+      animation: blink 1.1s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    h1 {
+      margin-top: 40px;
+      font-size: clamp(34px, 6vw, 52px);
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    .sub {
+      margin: 26px auto 0;
+      max-width: 26em;
+      font-size: clamp(16px, 2.2vw, 18px);
+      color: var(--muted);
+    }
+    .cta {
+      margin-top: 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .download {
+      display: inline-block;
+      padding: 15px 34px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--paper);
+      background: var(--ink);
+      border-radius: 12px;
+      text-decoration: none;
+      transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 180ms cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    .download:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px rgba(43, 39, 35, .18);
+    }
+    .cta small { font-size: 13px; color: var(--muted); }
+
+    /* ── 앱 화면 ── */
+    .shot {
+      max-width: 960px;
+      margin: 40px auto 0;
+      padding: 0 24px;
+    }
+    .shot img {
+      width: 100%;
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 30px 60px -24px rgba(43, 39, 35, .28);
+    }
+
+    /* ── 세 가지 이야기 ── */
+    .points { padding: 110px 0 40px; }
+    .point {
+      padding: 44px 0;
+      border-top: 1px solid var(--line);
+    }
+    .point:first-child { border-top: none; }
+    .point h2 {
+      font-size: 21px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .point p { color: var(--muted); max-width: 34em; }
+    .point p b { color: var(--ink); font-weight: 400; }
+
+    /* ── 아래 ── */
+    .closing {
+      text-align: center;
+      padding: 60px 0 90px;
+    }
+    .closing .download { margin-top: 8px; }
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 28px 24px 44px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    footer img { width: 20px; height: 20px; border-radius: 5px; display: block; margin: 0 auto 10px; opacity: .8; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .caret { animation: none; }
+      .download { transition: none; }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="wordmark" href="#"><img src="icon.png" alt="" />Punctum</a>
+    <nav><a href="#download">다운로드</a></nav>
+  </header>
+
+  <main>
+    <section class="hero col">
+      <p class="typed-line"><span id="typed"></span><span class="caret" id="caret"></span></p>
+      <h1>쓰는 일만 남긴<br />텍스트 에디터</h1>
+      <p class="sub">시를 쓰고, 문장을 필사하고, 생각을 적습니다.<br />글은 평범한 텍스트 파일로 당신의 폴더에 남습니다.</p>
+      <div class="cta">
+        <a class="download" href="#download">맥용 다운로드</a>
+        <small>무료 · macOS</small>
+      </div>
+    </section>
+
+    <div class="shot">
+      <img src="punctum-app.png" alt="Punctum으로 윤동주의 서시를 쓰고 있는 화면" />
+    </div>
+
+    <section class="points col">
+      <div class="point">
+        <h2>책처럼 들여씁니다</h2>
+        <p>모든 행의 첫 줄은 기준선에서 시작하고, 행이 길어 접히면 이어지는 줄이 기준선 밖으로 물러납니다. <b>시집을 펼쳤을 때의 그 조판</b>이 화면에서 그대로 일어납니다.</p>
+      </div>
+      <div class="point">
+        <h2>파일은 그대로 파일</h2>
+        <p>저장 단추가 없습니다. 쓰는 순간 <b>평범한 텍스트 파일</b>로 폴더에 남고, 파인더에서 열어도, 십 년 뒤 다른 앱에서 열어도 그대로 읽힙니다.</p>
+      </div>
+      <div class="point">
+        <h2>당신의 책상 분위기대로</h2>
+        <p>따뜻한 종이부터 깊은 밤까지 <b>테마 열네 가지</b>, 펴진고딕과 강원교육 서체를 담은 <b>글꼴 아홉 가지</b>. 도구는 물러나고 글만 남습니다.</p>
+      </div>
+    </section>
+
+    <section class="closing col" id="download">
+      <a class="download" href="#">맥용 다운로드</a>
+      <p class="sub" style="margin-top: 18px;">곧 공개됩니다.</p>
+    </section>
+  </main>
+
+  <footer>
+    <img src="icon.png" alt="" />
+    Punctum © 2026
+  </footer>
+
+  <script>
+    'use strict'
+    const LINE = '오늘 밤에도 별이 바람에 스치운다.'
+    const typedEl = document.getElementById('typed')
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (reduced) {
+      typedEl.textContent = LINE
+    } else {
+      let i = 0
+      const tick = () => {
+        typedEl.textContent = LINE.slice(0, i)
+        i += 1
+        if (i <= LINE.length) setTimeout(tick, 92)
+      }
+      setTimeout(tick, 600)
+    }
+  </script>
+</body>
+</html>

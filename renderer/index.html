@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'" />
+  <title>Punctum</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside>
+    <div class="side-top">
+      <h1>내 글</h1>
+      <div class="side-btns">
+        <button class="icon-btn" id="newFolder" title="새 폴더" aria-label="새 폴더">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1.75 4.25c0-.6.5-1 1-1h3.1l1.5 1.5h6c.6 0 1 .5 1 1v6.5c0 .6-.5 1-1 1H2.75c-.6 0-1-.5-1-1V4.25z"/>
+            <path d="M8 7.5v3.4M6.3 9.2h3.4"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="new" title="새 글 (⌘N)" aria-label="새 글">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M8 2.75v10.5M2.75 8h10.5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="side-bottom">
+      <button class="vault-btn" id="folder" title="글 폴더 바꾸기">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>
+        </svg>
+        <span id="folderName">글</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="설정 (⌘,)" aria-label="설정">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="bar" id="bar">
+      <div class="spacer"></div>
+      <button class="icon-btn" id="more" title="다른 옵션" aria-label="다른 옵션">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="editor-wrap" id="editorWrap">
+      <div class="sheet">
+        <div id="title" contenteditable="plaintext-only" spellcheck="false" data-placeholder="제목"></div>
+        <input id="author" placeholder="저자" spellcheck="false" />
+        <div id="body" contenteditable="true" spellcheck="false" data-placeholder="여기에 글을 쓰세요"></div>
+      </div>
+    </div>
+
+    <div class="status hidden" id="status" aria-hidden="true"></div>
+
+    <div class="blank hidden" id="blank">왼쪽 위 ＋ 를 눌러 새 글을 시작하세요.</div>
+  </main>
+
+  <!-- 설정 창 (⌘,) -->
+  <div id="settings" class="settings-overlay hidden">
+    <div class="settings-panel">
+      <h2>설정</h2>
+      <div class="settings-row">
+        <label for="theme">테마</label>
+        <select id="theme"></select>
+      </div>
+      <div class="settings-row">
+        <label for="font">본문 글꼴</label>
+        <select id="font">
+          <option value="'Pyeojin Gothic', sans-serif">펴진고딕</option>
+          <option value="'Gangwon Modu', sans-serif">강원교육모두</option>
+          <option value="'Gangwon Teunteun', sans-serif">강원교육튼튼</option>
+          <option value="'Gangwon Hyeonoksaem', sans-serif">강원교육현옥샘</option>
+          <option value="'Gangwon Saeum', sans-serif">강원교육새음</option>
+          <option value="'Mona', 'Pyeojin Gothic', sans-serif">모나 (픽셀)</option>
+          <option value="'Apple SD Gothic Neo', sans-serif">고딕</option>
+          <option value="'AppleMyungjo', 'Nanum Myeongjo', serif">명조</option>
+          <option value="'GungSeo', 'Batang', serif">궁서</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label>글자 크기</label>
+        <div class="size-ctl">
+          <button id="sizeDown">A−</button>
+          <span id="sizeLabel">18</span>
+          <button id="sizeUp">A＋</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <label for="lineh">줄 간격</label>
+        <select id="lineh">
+          <option value="1.6">좁게</option>
+          <option value="2">보통</option>
+          <option value="2.4">넓게</option>
+        </select>
+      </div>
+      <button class="settings-close" id="settingsClose">닫기</button>
+    </div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="editor.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
