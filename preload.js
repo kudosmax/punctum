@@ -19,11 +19,14 @@ contextBridge.exposeInMainWorld('si', {
   createFolder: (parent) => invoke('folders:create', parent),
   renameFolder: (rel, newName) => invoke('folders:rename', rel, newName),
   deleteFolder: (rel) => invoke('folders:delete', rel),
+  tidyPlan: () => invoke('poems:tidy-plan'),
+  tidyApply: (moves) => invoke('poems:tidy-apply', moves),
   contextMenu: (target) => invoke('menu:context', target),
   folderMenu: () => invoke('folder:menu'),
   switchFolder: (folder) => invoke('folder:switch', folder),
   chooseFolder: () => invoke('folder:choose'),
   onNewPoem: (callback) => ipcRenderer.on('menu:new-poem', callback),
+  onTidy: (callback) => ipcRenderer.on('menu:tidy', callback),
   onFlush: (callback) => ipcRenderer.on('app:flush', callback),
   flushed: () => ipcRenderer.send('app:flushed')
 })

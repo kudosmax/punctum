@@ -11,13 +11,39 @@ window.PoemEditor = (() => {
 
   const lines = () => [...el.children]
 
+  /* ── 기울임은 파일에 *별표*로 남는다 ──
+     텍스트 파일에는 서식을 담을 자리가 없으므로, 기울인 구간만 별표로 감싼다.
+     한 줄 안에서 짝이 맞고 안쪽이 비어 있지 않은 *…*만 기울임으로 읽는다. */
+  const ITALIC = /\*([^*\n]+)\*/g
+  const isItalicTag = (node) =>
+    node.nodeType === Node.ELEMENT_NODE && (node.tagName === 'EM' || node.tagName === 'I')
+
+  const fillLine = (div, line) => {
+    ITALIC.lastIndex = 0
+    let at = 0
+    let m
+    while ((m = ITALIC.exec(line))) {
+      if (m.index > at) div.appendChild(document.createTextNode(line.slice(at, m.index)))
+      const em = document.createElement('em')
+      em.textContent = m[1]
+      div.appendChild(em)
+      at = m.index + m[0].length
+    }
+    if (at < line.length) div.appendChild(document.createTextNode(line.slice(at)))
+  }
+
+  const lineText = (div) =>
+    [...div.childNodes]
+      .map((n) => (isItalicTag(n) ? (n.textContent ? `*${n.textContent}*` : '') : n.textContent))
+      .join('')
+
   const setText = (text) => {
     el.innerHTML = ''
     if (text) {
       const frag = document.createDocumentFragment()
       text.split('\n').forEach((line) => {
         const div = document.createElement('div')
-        if (line) div.textContent = line
+        if (line) fillLine(div, line)
         else div.appendChild(document.createElement('br'))
         frag.appendChild(div)
       })
@@ -27,7 +53,7 @@ window.PoemEditor = (() => {
 
   const getText = () => {
     if (!el.children.length) return el.textContent
-    return lines().map((d) => d.textContent).join('\n')
+    return lines().map(lineText).join('\n')
   }
 
   /* ── 커서 위치를 글자 수 기준 절대 위치로 저장/복원 ── */
@@ -47,9 +73,20 @@ window.PoemEditor = (() => {
     for (const div of lines()) {
       const len = div.textContent.length
       if (remaining <= len) {
-        const textNode = div.firstChild && div.firstChild.nodeType === Node.TEXT_NODE ? div.firstChild : null
-        if (textNode) range.setStart(textNode, Math.min(remaining, textNode.length))
-        else range.setStart(div, 0)
+        /* 한 줄 안에 기울임 태그가 섞여 있을 수 있으므로 글자 노드를 훑어 내려간다 */
+        const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT)
+        let left = remaining
+        let node
+        let placed = false
+        while ((node = walker.nextNode())) {
+          if (left <= node.length) {
+            range.setStart(node, left)
+            placed = true
+            break
+          }
+          left -= node.length
+        }
+        if (!placed) range.setStart(div, 0)
         range.collapse(true)
         sel.removeAllRanges()
         sel.addRange(range)
@@ -77,7 +114,7 @@ window.PoemEditor = (() => {
       range.collapse(true)
       range.insertNode(document.createTextNode(MARKER))
     }
-    const raw = el.innerText.replace(/\r/g, '')
+    const raw = getText().replace(/\r/g, '')
     const offset = raw.indexOf(MARKER)
     setText(raw.replace(MARKER, ''))
     if (offset >= 0) setCaret(offset)
@@ -99,10 +136,26 @@ window.PoemEditor = (() => {
     document.execCommand('delete')
   }
 
+  /* ── ⌘I: 고른 구간을 기울인다 (다시 누르면 풀린다) ──
+     굵게·밑줄은 여전히 막는다. 기울임만 예외로, 파일에는 *별표*로 남는다. */
+  const toggleItalic = () => {
+    const sel = window.getSelection()
+    if (!sel.rangeCount || sel.isCollapsed) return /* 고른 글자가 없으면 아무 일도 안 한다 */
+    if (!el.contains(sel.getRangeAt(0).commonAncestorContainer)) return
+    document.execCommand('styleWithCSS', false, false) /* 태그로 남기고 style 속성은 쓰지 않는다 */
+    document.execCommand('italic')
+    notify()
+  }
+
   const onKeydown = (e) => {
-    /* 굵게/기울임/밑줄 서식 단축키 차단 — 본문은 순수한 글자만 담는다 */
-    if ((e.metaKey || e.ctrlKey) && ['KeyB', 'KeyI', 'KeyU'].includes(e.code)) {
+    /* 굵게·밑줄 서식 단축키 차단 — 본문은 글자와 기울임만 담는다 */
+    if ((e.metaKey || e.ctrlKey) && ['KeyB', 'KeyU'].includes(e.code)) {
       e.preventDefault()
+      return
+    }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyI') {
+      e.preventDefault()
+      if (!e.isComposing) toggleItalic()
       return
     }
     if (e.key !== 'Tab') return
@@ -123,7 +176,7 @@ window.PoemEditor = (() => {
     const range = sel.getRangeAt(0)
     range.collapse(true)
     range.insertNode(document.createTextNode(MARKER))
-    const raw = el.innerText.replace(/\r/g, '')
+    const raw = getText().replace(/\r/g, '')
     const offset = raw.indexOf(MARKER)
     const clean = raw.replace(MARKER, '')
     const at = offset < 0 ? clean.length : offset

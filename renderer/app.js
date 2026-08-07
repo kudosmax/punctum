@@ -20,6 +20,8 @@ let selectedDir = ''
 let renamingDir = null
 let expanded = new Set()
 let favorites = new Set() /* 즐겨찾기한 글의 경로 */
+let picked = new Set() /* 여러 개 고르기로 선택한 항목. 'poem:경로' 또는 'folder:경로' */
+let lastPicked = null /* Shift로 범위를 잡을 때 기준이 되는 항목의 키 */
 let favOpen = localStorage.getItem('punctum.favOpen') !== 'closed' /* 즐겨찾기 폴더 펼침 여부 (기본 펼침) */
 let pendingSave = null
 let saveTimer = null
@@ -225,13 +227,45 @@ const renderLevel = (parent, depth, container) => {
 // ── 끌어다 놓기 ──
 const DRAG_MIME = 'application/x-siwrite'
 
+/* 받을 폴더는 한 곳뿐이다. 어느 줄 위에 있든 "글이 들어갈 폴더"만 표시한다.
+   줄 안쪽의 글자·화살표를 지날 때마다 dragleave가 터져 깜빡이던 문제를 없애기 위해
+   표시 상태를 한 곳에서만 관리하고, 목록 바깥으로 나갈 때만 지운다. */
+let dropDir = null
+
+const paintDrop = () => {
+  listEl.querySelectorAll('.item.drop').forEach((el) => el.classList.remove('drop'))
+  listEl.classList.toggle('drop-root', dropDir === '')
+  if (dropDir) {
+    const row = listEl.querySelector(`.item.folder[data-rel="${CSS.escape(dropDir)}"]`)
+    if (row) row.classList.add('drop')
+  }
+}
+
+const setDropDir = (rel) => {
+  if (rel === dropDir) return
+  dropDir = rel
+  paintDrop()
+}
+
+const clearDrop = () => {
+  if (dropDir === null) return
+  dropDir = null
+  paintDrop()
+}
+
 const makeDraggable = (item, type, rel) => {
   item.draggable = true
   item.addEventListener('dragstart', (e) => {
-    e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ type, rel }))
+    /* 여러 개를 고른 상태에서 그중 하나를 끌면 고른 것 전부가 함께 움직인다 */
+    const many = picked.size > 1 && picked.has(`${type}:${rel}`)
+    const payload = many
+      ? { type: 'many', items: [...picked].map((k) => ({ type: k.slice(0, k.indexOf(':')), rel: k.slice(k.indexOf(':') + 1) })) }
+      : { type, rel }
+    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload))
     e.dataTransfer.effectAllowed = 'move'
     commitSave()
   })
+  item.addEventListener('dragend', clearDrop)
 }
 
 const makeDropTarget = (item, targetDir) => {
@@ -240,14 +274,13 @@ const makeDropTarget = (item, targetDir) => {
     e.preventDefault()
     e.stopPropagation()
     e.dataTransfer.dropEffect = 'move'
-    item.classList.add('drop')
+    setDropDir(targetDir)
   })
-  item.addEventListener('dragleave', () => item.classList.remove('drop'))
   item.addEventListener('drop', (e) => {
     if (!e.dataTransfer.types.includes(DRAG_MIME)) return
     e.preventDefault()
     e.stopPropagation()
-    item.classList.remove('drop')
+    clearDrop()
     handleDrop(targetDir, e)
   })
 }
@@ -255,7 +288,8 @@ const makeDropTarget = (item, targetDir) => {
 const handleDrop = async (targetDir, e) => {
   try {
     const data = JSON.parse(e.dataTransfer.getData(DRAG_MIME))
-    if (data.type === 'poem') await movePoemTo(data.rel, targetDir)
+    if (data.type === 'many') await moveManyTo(data.items, targetDir)
+    else if (data.type === 'poem') await movePoemTo(data.rel, targetDir)
     else await moveFolderTo(data.rel, targetDir)
   } catch (error) {
     report(error)
@@ -270,6 +304,42 @@ const movePoemTo = async (rel, targetDir) => {
   )
   if (activeRel === rel) activeRel = moved.rel
   remapFavorite(rel, moved.rel)
+  if (picked.delete(`poem:${rel}`)) picked.add(`poem:${moved.rel}`)
+  expandTo(targetDir)
+  renderTree()
+}
+
+/* 여러 개를 한꺼번에 옮긴다. 화면은 마지막에 한 번만 다시 그린다.
+   폴더를 먼저 옮긴다 — 글이 그 폴더 안에 있으면 경로가 함께 따라가기 때문이다. */
+const moveManyTo = async (items, targetDir) => {
+  await commitSave()
+  const folders = items.filter((i) => i.type === 'folder').map((i) => i.rel)
+  const inMoved = (rel) => folders.some((f) => rel === f || rel.startsWith(f + '/'))
+
+  for (const rel of folders) {
+    if (targetDir === rel || targetDir.startsWith(rel + '/')) continue /* 자기 안으로는 못 넣는다 */
+    try {
+      const moved = await window.si.moveFolder(rel, targetDir)
+      if (moved.rel !== rel) applyRelRemap(rel, moved.rel, moved.name)
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  for (const item of items) {
+    if (item.type !== 'poem' || inMoved(item.rel)) continue /* 옮긴 폴더에 딸려간 글은 건너뛴다 */
+    try {
+      const moved = await window.si.movePoem(item.rel, targetDir)
+      poems = poems.map((p) =>
+        p.rel === item.rel ? { ...p, rel: moved.rel, name: moved.name, dir: moved.dir } : p
+      )
+      if (activeRel === item.rel) activeRel = moved.rel
+      remapFavorite(item.rel, moved.rel)
+    } catch (error) {
+      report(error)
+    }
+  }
+  picked = new Set()
   expandTo(targetDir)
   renderTree()
 }
@@ -296,7 +366,12 @@ const makeKeyboardRow = (item) => {
 
 const folderRow = (dir, depth) => {
   const item = document.createElement('div')
-  item.className = 'item folder' + (dir.rel === selectedDir ? ' selected' : '')
+  item.className =
+    'item folder' +
+    (dir.rel === selectedDir ? ' selected' : '') +
+    (picked.has(`folder:${dir.rel}`) ? ' picked' : '')
+  item.dataset.rel = dir.rel /* 끌어다 놓을 때 받을 폴더를 찾기 위한 표시 */
+  item.dataset.kind = 'folder'
   item.style.paddingLeft = 10 + depth * 16 + 'px'
   makeKeyboardRow(item)
   makeDraggable(item, 'folder', dir.rel)
@@ -327,7 +402,8 @@ const folderRow = (dir, depth) => {
   name.textContent = dir.name
   item.appendChild(name)
 
-  item.addEventListener('click', () => {
+  item.addEventListener('click', (e) => {
+    if (handlePick('folder', dir.rel, e)) return
     selectedDir = dir.rel
     const willOpen = !expanded.has(dir.rel)
     if (willOpen) expanded.add(dir.rel)
@@ -343,6 +419,7 @@ const folderRow = (dir, depth) => {
   item.addEventListener('contextmenu', (e) => {
     e.preventDefault()
     e.stopPropagation()
+    if (!picked.has(`folder:${dir.rel}`)) setPicked([`folder:${dir.rel}`])
     onContext('folder', dir.rel)
   })
   return item
@@ -351,7 +428,13 @@ const folderRow = (dir, depth) => {
 const poemRow = (poem, depth) => {
   const item = document.createElement('div')
   const faved = favorites.has(poem.rel)
-  item.className = 'item poem' + (poem.rel === activeRel ? ' active' : '') + (faved ? ' faved' : '')
+  item.className =
+    'item poem' +
+    (poem.rel === activeRel ? ' active' : '') +
+    (faved ? ' faved' : '') +
+    (picked.has(`poem:${poem.rel}`) ? ' picked' : '')
+  item.dataset.rel = poem.rel
+  item.dataset.kind = 'poem'
   item.style.paddingLeft = 24 + depth * 16 + 'px'
   makeKeyboardRow(item)
   makeDraggable(item, 'poem', poem.rel)
@@ -376,13 +459,60 @@ const poemRow = (poem, depth) => {
   })
   item.appendChild(star)
 
-  item.addEventListener('click', () => selectPoem(poem.rel))
+  item.addEventListener('click', (e) => onPoemClick(poem.rel, e))
   item.addEventListener('contextmenu', (e) => {
     e.preventDefault()
     e.stopPropagation()
+    if (!picked.has(`poem:${poem.rel}`)) setPicked([`poem:${poem.rel}`])
     onContext('poem', poem.rel)
   })
   return item
+}
+
+/* ── 여러 개 고르기 (글·폴더 모두) ──
+   그냥 누르면 평소대로 열거나 접었다 편다. ⌘를 누른 채면 하나씩 더하고 뺀다.
+   Shift를 누른 채면 직전에 누른 것부터 지금 것까지 한 번에 고른다. */
+const keyOf = (kind, rel) => `${kind}:${rel}`
+
+const setPicked = (keys) => {
+  picked = new Set(keys)
+  listEl.querySelectorAll('.item[data-rel]').forEach((el) => {
+    el.classList.toggle('picked', picked.has(keyOf(el.dataset.kind, el.dataset.rel)))
+  })
+}
+
+/* 화면에 보이는 차례대로 — Shift로 범위를 잡을 때 쓴다 */
+const visibleKeys = () =>
+  [...listEl.querySelectorAll('.item[data-rel]')].map((el) => keyOf(el.dataset.kind, el.dataset.rel))
+
+/* ⌘·Shift로 고르는 중이면 true를 돌려준다 (평소 동작은 건너뛴다) */
+const handlePick = (kind, rel, e) => {
+  const key = keyOf(kind, rel)
+  if (e.metaKey || e.ctrlKey) {
+    const next = new Set(picked)
+    if (!next.delete(key)) next.add(key)
+    lastPicked = key
+    setPicked(next)
+    return true
+  }
+  if (e.shiftKey && lastPicked) {
+    const order = visibleKeys()
+    const from = order.indexOf(lastPicked)
+    const to = order.indexOf(key)
+    if (from >= 0 && to >= 0) {
+      const [a, b] = from < to ? [from, to] : [to, from]
+      setPicked(order.slice(a, b + 1))
+      return true
+    }
+  }
+  lastPicked = key
+  setPicked([key])
+  return false
+}
+
+const onPoemClick = (rel, e) => {
+  if (handlePick('poem', rel, e)) return
+  selectPoem(rel)
 }
 
 // ── 하단 상태 줄: 줄 수 · 글자 수(공백 제외) · 커서 위치 % ──
@@ -590,7 +720,71 @@ const onContext = async (type, rel) => {
     else if (action === 'new-folder') newFolder(type === 'folder' ? rel : '')
     else if (action === 'rename') { renamingDir = rel; renderTree() }
     else if (action === 'favorite') toggleFavorite(rel)
+    else if (action === 'tidy') tidyByAuthor()
     else if (action === 'delete') (type === 'folder' ? removeFolder : deletePoemByRel)(rel)
+  } catch (error) {
+    report(error)
+  }
+}
+
+// ── 저자별 정리 ──
+/* 저자 칸에 적은 이름과 같은 폴더로 글을 모은다. 그 폴더가 없으면 만든다.
+   파일이 한꺼번에 움직이는데 되돌리기가 없으므로, 무엇이 옮겨지는지 먼저 보여주고 묻는다. */
+
+/* 목록을 디스크에서 다시 읽되 지금 열어둔 글은 그대로 둔다 */
+const reloadKeepingPlace = async () => {
+  const result = await window.si.listPoems()
+  showFolderName(result.folder)
+  dirs = result.dirs
+  poems = result.poems.map((p) => ({ ...p, title: p.name }))
+  favorites = new Set(result.favorites || [])
+  if (!poems.some((p) => p.rel === activeRel)) {
+    activeRel = poems.length ? poems[0].rel : null
+  }
+  selectedDir = activeRel ? parentOf(activeRel) : ''
+  renderTree()
+  showEditor()
+}
+
+const describeNewFolders = (names) => {
+  if (!names.length) return ''
+  if (names.length <= 5) return `\n새로 만들 폴더: ${names.join(', ')}`
+  return `\n폴더 ${names.length}개를 새로 만들어요.`
+}
+
+const tidyByAuthor = async () => {
+  await commitSave() /* 방금 친 저자 이름이 파일에 들어간 뒤에 정리한다 */
+  try {
+    const { moves, newFolders } = await window.si.tidyPlan()
+    if (!moves.length) {
+      alert('옮길 글이 없어요.\n저자 칸이 비어 있거나, 이미 저자 폴더에 들어 있습니다.')
+      return
+    }
+    const ask = `글 ${moves.length}개를 저자 폴더로 옮길까요?${describeNewFolders(newFolders)}\n\n되돌릴 수 없어요.`
+    if (!confirm(ask)) return
+
+    const { moved, failed } = await window.si.tidyApply(moves)
+
+    /* 옮겨진 글의 즐겨찾기 경로와 지금 열린 글의 경로를 따라 옮긴다 */
+    const nextFavorites = new Set(favorites)
+    let favoritesChanged = false
+    moved.forEach(({ from, to }) => {
+      if (activeRel === from) activeRel = to
+      if (nextFavorites.delete(from)) {
+        nextFavorites.add(to)
+        favoritesChanged = true
+      }
+    })
+    favorites = nextFavorites
+    if (favoritesChanged) await window.si.saveFavorites([...favorites])
+    moves.forEach((move) => expandTo(move.targetDir))
+
+    await reloadKeepingPlace()
+    alert(
+      failed
+        ? `${moved.length}개를 옮겼고 ${failed}개는 옮기지 못했어요.`
+        : `${moved.length}개를 옮겼어요.`
+    )
   } catch (error) {
     report(error)
   }
@@ -657,7 +851,9 @@ settingsEl.addEventListener('click', (e) => {
 })
 
 document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyB') {
+  /* ⌘S로 사이드바를 접는다 — 이 앱은 수동 저장이 없어서 이 키가 비어 있다.
+     preventDefault를 빠뜨리면 브라우저 기본 저장 대화상자가 뜬다. */
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
     e.preventDefault()
     toggleSidebar()
   }
@@ -785,6 +981,7 @@ blockAutoSubstitution(bodyEl)
 // ── 이벤트 연결 ──
 $('new').addEventListener('click', () => newPoem())
 $('newFolder').addEventListener('click', () => newFolder())
+$('tidy').addEventListener('click', () => tidyByAuthor())
 $('more').addEventListener('click', async () => {
   if (!activeRel) return
   try {
@@ -810,6 +1007,17 @@ listEl.addEventListener('click', (e) => {
   renderTree()
 })
 makeDropTarget(listEl, '') /* 빈 곳에 놓으면 맨 바깥(루트)으로 이동 */
+/* 목록 밖으로 완전히 나갔을 때만 표시를 지운다 (안쪽을 지날 때는 그대로 둔다) */
+listEl.addEventListener('dragleave', (e) => {
+  if (!listEl.contains(e.relatedTarget)) clearDrop()
+})
+listEl.addEventListener('drop', clearDrop)
+document.addEventListener('dragend', clearDrop)
+
+/* 빈 곳을 누르면 여러 개 고르기를 푼다 */
+listEl.addEventListener('click', (e) => {
+  if (e.target === listEl) setPicked([])
+})
 /* 본문 마지막 줄 아래의 빈 공간을 클릭해도 이어서 쓸 수 있게 커서를 글 끝에 둔다 */
 $('editorWrap').addEventListener('mousedown', (e) => {
   if (!activeRel) return
@@ -862,6 +1070,7 @@ window.si.onFlush(async () => {
   }
 })
 window.si.onNewPoem(() => newPoem())
+window.si.onTidy(() => tidyByAuthor())
 
 // ── 시작 ──
 window.si.listPoems()

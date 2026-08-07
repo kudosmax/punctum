@@ -59,6 +59,14 @@ const buildMenu = () => {
           }
         },
         {
+          label: '저자별로 정리',
+          click: () => {
+            const win = anyWindow()
+            if (win) win.webContents.send('menu:tidy')
+          }
+        },
+        { type: 'separator' },
+        {
           label: '글 폴더 Finder에서 열기',
           click: async () => {
             const folder = await store.getFolder()
@@ -95,6 +103,8 @@ handle('folders:move', (rel, targetDir) => store.moveFolder(rel, targetDir))
 handle('folders:create', (parent) => store.createFolder(parent))
 handle('folders:rename', (rel, newName) => store.renameFolder(rel, newName))
 handle('folders:delete', (rel) => store.deleteFolder(rel))
+handle('poems:tidy-plan', () => store.tidyPlan())
+handle('poems:tidy-apply', (moves) => store.tidyApply(moves))
 
 /* 사이드바 오른쪽 클릭 메뉴 — 고른 항목의 동작 이름을 돌려준다 */
 handle('menu:context', (target) => new Promise((resolve) => {
@@ -119,7 +129,9 @@ handle('menu:context', (target) => new Promise((resolve) => {
     ],
     root: [
       { label: '새 글', click: pick('new-poem') },
-      { label: '새 폴더', click: pick('new-folder') }
+      { label: '새 폴더', click: pick('new-folder') },
+      { type: 'separator' },
+      { label: '저자별로 정리', click: pick('tidy') }
     ]
   }
   const menu = Menu.buildFromTemplate(templates[target.type] || templates.root)
