@@ -5,7 +5,8 @@
   "description": "글을 쓰고 폴더에 저장하는 가장 간단한 편집기",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "package": "electron-packager . Punctum --platform=darwin --arch=arm64 --icon=build/icon.icns --out=dist --overwrite --ignore=\"^/(dist|build|landing|tools)($|/)\""
   },
   "devDependencies": {
     "electron": "^33.0.0",
